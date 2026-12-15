@@ -11,7 +11,7 @@ const Register = () => {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
 
-  const { loading, error, handleRegister } = useAuth()
+  const { submitting, error, handleRegister } = useAuth()
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -72,8 +72,8 @@ const Register = () => {
                 type="password" name="password" id="password" placeholder='Create a password' autoComplete="new-password" />
             </div>
 
-            <button className='button primary-button' disabled={loading}>
-              {loading ? "Creating…" : "Create account"}
+            <button className='button primary-button' disabled={submitting}>
+              {submitting ? "Creating…" : "Create account"}
             </button>
           </form>
 

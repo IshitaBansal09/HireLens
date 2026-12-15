@@ -2,6 +2,7 @@ const {GoogleGenAI} = require("@google/genai")
 const {z} = require("zod")
 const logger = require("../config/logger")
 const puppeteer = require("puppeteer")
+const httpError = require("../utils/httpError")
 
 // dedicated child logger so all AI-related lines are tagged with a "module" field
 const log = logger.child({ module: "ai.service" })
@@ -35,6 +36,67 @@ const interviewReportSchema = z.object({
     title: z.string().describe("The title of the job for which the interview report is generated")
 })
 
+const MODEL = "gemini-2.5-flash"
+
+// Gemini answers 429/5xx when it is overloaded ("model is experiencing high demand").
+// These are usually gone within seconds, so retry a few times before giving up.
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504])
+const RETRY_DELAYS_MS = [2000, 5000]
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// calls the model with a JSON response schema, retries temporary failures, and validates
+// the parsed answer against the zod schema so incomplete answers never reach the database
+async function generateStructured({ prompt, schema, purpose }){
+    log.info({ model: MODEL, purpose, promptLength: prompt.length }, "Calling generative AI model")
+
+    let response
+    for (let attempt = 0; ; attempt++) {
+        const startTime = process.hrtime.bigint()
+        try {
+            response = await ai.models.generateContent({
+                model: MODEL,
+                contents : prompt,
+                config : {
+                    responseMimeType : "application/json",
+                    responseSchema : z.toJSONSchema(schema)
+                }
+            })
+            const durationMs = Math.round(Number(process.hrtime.bigint() - startTime) / 1e6)
+            log.info({ model: MODEL, purpose, durationMs, attempt: attempt + 1 }, "Generative AI response received")
+            break
+        } catch (err) {
+            const retryable = RETRYABLE_STATUSES.has(err.status)
+            if (retryable && attempt < RETRY_DELAYS_MS.length) {
+                log.warn({ model: MODEL, purpose, status: err.status, attempt: attempt + 1 }, "Generative AI busy, retrying")
+                await sleep(RETRY_DELAYS_MS[attempt])
+                continue
+            }
+            log.error({ err, model: MODEL, purpose, attempt: attempt + 1 }, "Generative AI request failed")
+            if (retryable) {
+                throw httpError(503, "The AI service is busy right now. Please try again in a minute.")
+            }
+            throw err
+        }
+    }
+
+    let parsed
+    try {
+        parsed = JSON.parse(response.text)
+    } catch (err) {
+        // the model returned something that is not valid JSON => log a snippet to help debug
+        log.error({ err, purpose, responseSnippet: (response.text || "").slice(0, 500) }, "Failed to parse AI response as JSON")
+        throw httpError(502, "The AI returned an unreadable answer. Please try again.")
+    }
+
+    const result = schema.safeParse(parsed)
+    if (!result.success) {
+        log.error({ purpose, issues: result.error.issues.slice(0, 10) }, "AI response did not match the expected schema")
+        throw httpError(502, "The AI returned an incomplete answer. Please try again.")
+    }
+    return result.data
+}
+
 async function generateInterviewReport({resume, selfDescription, jobDescription}){
 
     const prompt = `Generate an interview report for a candidate based on the following information:
@@ -43,52 +105,33 @@ async function generateInterviewReport({resume, selfDescription, jobDescription}
                         Job Description: ${jobDescription}
                     `
 
-    const model = "gemini-2.5-flash"
-    log.info({ model, promptLength: prompt.length }, "Calling generative AI model")
-
-    const startTime = process.hrtime.bigint()
-    let response
-    try {
-        response = await ai.models.generateContent({
-            model,
-            contents : prompt,
-            config : {
-                responseMimeType : "application/json",
-                responseSchema : z.toJSONSchema(interviewReportSchema)
-            }
-        })
-    } catch (err) {
-        log.error({ err, model }, "Generative AI request failed")
-        throw err
-    }
-
-    const durationMs = Math.round(Number(process.hrtime.bigint() - startTime) / 1e6)
-    log.info({ model, durationMs }, "Generative AI response received")
-
-    try {
-        return JSON.parse(response.text)
-    } catch (err) {
-        // the model returned something that is not valid JSON => log a snippet to help debug
-        log.error({ err, responseSnippet: (response.text || "").slice(0, 500) }, "Failed to parse AI response as JSON")
-        throw err
-    }
-
+    return generateStructured({ prompt, schema: interviewReportSchema, purpose: "interview-report" })
 }
 
 async function generatePdfFromHtml(htmlContent){
     const browser = await puppeteer.launch()
-    const page = await browser.newPage()
-    await page.setContent(htmlContent, { waitUntil: 'networkidle0' })
+    // always close the browser, even when rendering fails => otherwise every failed request
+    // leaves a Chrome process running and the server eventually runs out of memory
+    try {
+        const page = await browser.newPage()
+        try {
+            // the AI's HTML often links web fonts/stylesheets; wait for them briefly, but never
+            // fail the whole request because one external resource is slow or unreachable
+            await page.setContent(htmlContent, { waitUntil: 'networkidle0', timeout: 10000 })
+        } catch (err) {
+            if (err.name !== "TimeoutError") throw err
+            log.warn("External resources in resume HTML did not finish loading, rendering PDF anyway")
+        }
 
-    const pdfBuffer = await page.pdf({ format: 'A4', margin: {
-        top : "20mm",
-        bottom : "20mm",
-        left : "15mm",
-        right : "15mm"
-    } })
-    
-    await browser.close()
-    return pdfBuffer
+        return await page.pdf({ format: 'A4', margin: {
+            top : "20mm",
+            bottom : "20mm",
+            left : "15mm",
+            right : "15mm"
+        } })
+    } finally {
+        await browser.close()
+    }
 }
 
 async function generateResumePdf({resume, selfDescription, jobDescription}){
@@ -110,17 +153,8 @@ async function generateResumePdf({resume, selfDescription, jobDescription}){
                         The resume should not be so lengthy, should ideally be 1-2 pages long when converted to PDF. Focus on quality rather than qualtity and make sure to include all the relevant information that can increase the candidate's chances of getting an interview call for the given job description.
                     `
 
-    const response = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
-        contents : prompt,
-        config : {
-            responseMimeType : "application/json",
-            responseSchema : z.toJSONSchema(resumePdfSchema)
-        }
-    })
-
-    const jsonContent = JSON.parse(response.text)
-    const pdfBuffer = await generatePdfFromHtml(jsonContent.html)
+    const { html } = await generateStructured({ prompt, schema: resumePdfSchema, purpose: "resume-html" })
+    const pdfBuffer = await generatePdfFromHtml(html)
 
     return pdfBuffer
 }

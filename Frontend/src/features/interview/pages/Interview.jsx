@@ -66,27 +66,47 @@ const Interview = () => {
     const navigate = useNavigate()
     // null | 'download' | 'regenerate'
     const [downloading, setDownloading] = useState(null)
+    const [pdfError, setPdfError] = useState(null)
+    // the error is stored with the id it belongs to, so opening another report never shows a stale error
+    const [failedLoad, setFailedLoad] = useState({ id: null, message: null })
+    const loadError = failedLoad.id === interviewId ? failedLoad.message : null
 
     useEffect(() => {
-        if (interviewId) {
-            getReportById(interviewId)
-        }
+        if (!interviewId) return
+        let cancelled = false
+        getReportById(interviewId).then(({ error }) => {
+            if (!cancelled && error) setFailedLoad({ id: interviewId, message: error })
+        })
+        return () => { cancelled = true }
     }, [interviewId])
 
-    const onDownload = async () => {
-        setDownloading('download')
-        await getResumePdf(interviewId)
+    const runPdf = async (mode) => {
+        setPdfError(null)
+        setDownloading(mode)
+        const error = await getResumePdf(interviewId, { regenerate: mode === 'regenerate' })
         setDownloading(null)
+        if (error) setPdfError(error)
     }
 
-    const onRegenerate = async () => {
+    const onDownload = () => runPdf('download')
+
+    const onRegenerate = () => {
         if (!window.confirm('Generate a new tailored resume? This replaces the one you downloaded before.')) return
-        setDownloading('regenerate')
-        await getResumePdf(interviewId, { regenerate: true })
-        setDownloading(null)
+        runPdf('regenerate')
     }
 
-    if (loading || !report) {
+    if (loadError) {
+        return (
+            <main className='analyzing'>
+                <h1>Report not available</h1>
+                <p>{loadError}</p>
+                <button className='button primary-button' onClick={() => navigate('/')}>Back to home</button>
+            </main>
+        )
+    }
+
+    // also wait while the context still holds a different (previously opened) report
+    if (loading || !report || report._id !== interviewId) {
         return (
             <main className='analyzing'>
                 <div className='analyzing__dial'>
@@ -156,6 +176,11 @@ const Interview = () => {
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
                             {downloading === 'regenerate' ? 'Regenerating…' : 'Regenerate resume'}
                         </button>
+                        {pdfError && (
+                            <div className='notice notice--error' role='alert'>
+                                <span>{pdfError}</span>
+                            </div>
+                        )}
                     </nav>
 
                     {/* ── Center Content ── */}

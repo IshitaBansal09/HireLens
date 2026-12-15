@@ -7,7 +7,7 @@ import { Brand, ApertureGlyph } from '../../../shared/Brand'
 
 const Login = () => {
 
-  const { loading, error, handleLogin } = useAuth()
+  const { submitting, error, handleLogin } = useAuth()
   const navigate = useNavigate()
 
   const [email, setEmail] = useState("")
@@ -64,8 +64,8 @@ const Login = () => {
                 type="password" name="password" id="password" placeholder='••••••••' autoComplete="current-password" />
             </div>
 
-            <button className='button primary-button' disabled={loading}>
-              {loading ? "Logging in…" : "Log in"}
+            <button className='button primary-button' disabled={submitting}>
+              {submitting ? "Logging in…" : "Log in"}
             </button>
           </form>
 

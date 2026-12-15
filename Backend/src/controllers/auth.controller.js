@@ -20,7 +20,7 @@ const cookieOptions = {
  */
 // creating register controller function, which will handle the registration of the user, and this function will be called in the auth.routes.js file, when we hit the /register endpoint, and this function will take the request and response as parameters, and this function will return a json response with the message and the user details, if the registration is successful, otherwise it will return an error message
 async function registerUserController(req, res) {
-    const { username, email, password } = req.body
+    const { username, email, password } = req.body ?? {}  // body is undefined when the request has no JSON body
 
     req.log.info({ username, email }, "Registration attempt")
 
@@ -89,9 +89,16 @@ async function registerUserController(req, res) {
  */
 
 async function loginUserController(req, res) {
-    const { email, password } = req.body
+    const { email, password } = req.body ?? {}  // body is undefined when the request has no JSON body
 
     req.log.info({ email }, "Login attempt")
+
+    if(!email || !password){
+        req.log.warn("Login failed: missing required fields")
+        return res.status(400).json({
+            message : "Please provide email and password"
+        })
+    }
 
     const user = await userModel.findOne({email})  // email ke basis pr user ko find krna hoga, toh hum findOne method ka use kr rhe hai, aur usme email pass kr rhe hai, toh ye user ko find krke dega, jiska email address match hoga, agar koi user nahi milta hai, toh ye null return krega
     if(!user){

@@ -1,6 +1,15 @@
+const mongoose = require("mongoose")
 const pdfParse = require("pdf-parse")
 const {generateInterviewReport, generateResumePdf} = require("../services/ai.service")
 const interviewReportModel = require("../models/interviewReport.model")
+const httpError = require("../utils/httpError")
+
+// a malformed id can never match a report => answer 404 instead of letting mongoose throw a CastError (500)
+function assertValidReportId(id){
+    if(!mongoose.isValidObjectId(id)){
+        throw httpError(404, "Interview report not found")
+    }
+}
 
 /**
  * @description Controller to generate interview report based on user self description, resume pdf and job description
@@ -8,7 +17,7 @@ const interviewReportModel = require("../models/interviewReport.model")
 
 async function generateInterviewReportController(req, res){
 
-    const {selfDescription, jobDescription} = req.body
+    const {selfDescription, jobDescription} = req.body ?? {}
 
     req.log.info({ userId: req.user.id }, "Interview report generation requested")
 
@@ -21,8 +30,19 @@ async function generateInterviewReportController(req, res){
         return res.status(400).json({ message: "Job description is required" })
     }
 
+    if (req.file.mimetype !== "application/pdf") {
+        req.log.warn({ mimeType: req.file.mimetype }, "Interview report failed: resume is not a PDF")
+        return res.status(400).json({ message: "Resume must be a PDF file" })
+    }
+
     req.log.info({ fileSize: req.file.size, mimeType: req.file.mimetype }, "Parsing resume PDF")
-    const resumeContent = await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText()
+    let resumeContent
+    try {
+        resumeContent = await (new pdfParse.PDFParse(Uint8Array.from(req.file.buffer))).getText()
+    } catch (err) {
+        req.log.warn({ err: { type: err.name, message: err.message } }, "Interview report failed: resume PDF could not be read")
+        return res.status(400).json({ message: "Couldn't read that PDF. Please upload a valid, text-based resume PDF." })
+    }
     req.log.info({ resumeLength: resumeContent.text.length }, "Resume PDF parsed")
 
     req.log.info("Requesting interview report from AI service")
@@ -54,6 +74,7 @@ async function generateInterviewReportController(req, res){
  */
 async function getInterviewReportByIdController(req, res){
     const {interviewId} = req.params
+    assertValidReportId(interviewId)
     const interviewReport = await interviewReportModel.findOne({_id: interviewId, user: req.user.id})
     
     if(!interviewReport){
@@ -87,6 +108,7 @@ async function getAllInterviewReportsController(req, res){
 async function generateResumePdfController(req, res){
     const {interviewReportId} = req.params
     const regenerate = req.query.regenerate === "true"
+    assertValidReportId(interviewReportId)
 
     const interviewReport = await interviewReportModel.findOne({_id: interviewReportId, user: req.user.id}).select("+resumePdf")
 
