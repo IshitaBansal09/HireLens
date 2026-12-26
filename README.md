@@ -149,9 +149,15 @@ The frontend reads the backend URL from `VITE_API_URL`. Create `Frontend/.env.lo
 VITE_API_URL=http://localhost:3000
 ```
 
-Use the port your backend runs on (`PORT` above). In production, set `VITE_API_URL` to the
-deployed backend's URL in the hosting provider's environment settings. The backend's CORS
-config already allows `http://localhost:5173` and `http://localhost:5180`.
+Use the port your backend runs on (`PORT` above). The backend's CORS config already allows
+`http://localhost:5173` and `http://localhost:5180`.
+
+`VITE_API_URL` is only used in development. A production build calls `/api/...` on its own
+domain, and `Frontend/vercel.json` forwards those requests to the backend on Render
+(`https://hirelens-6gdy.onrender.com`). This keeps the login cookie first-party: when the app
+called `onrender.com` directly, browsers that block third-party cookies (Chrome incognito or
+tracking protection, Safari, Brave) dropped the cookie and every request failed with
+"Unauthorized, token not found". If the backend moves, update the URL in `vercel.json`.
 
 Other frontend scripts: `npm run build` (production build), `npm run lint` (ESLint),
 `npm run preview` (preview a production build).
