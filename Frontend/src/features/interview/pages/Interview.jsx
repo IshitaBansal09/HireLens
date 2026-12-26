@@ -4,6 +4,7 @@ import { useInterview } from '../hooks/useInterview.js'
 import { useNavigate, useParams } from 'react-router'
 import { Brand } from '../../../shared/Brand'
 import ScoreDial from '../../../shared/ScoreDial'
+import { useMockInterview } from '../../mock-interview/hooks/useMockInterview.js'
 
 const NAV_ITEMS = [
     { id: 'technical', label: 'Technical', icon: (<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" /></svg>) },
@@ -39,6 +40,24 @@ const QuestionCard = ({ item, index }) => {
     )
 }
 
+const formatDate = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+const MockSessions = ({ sessions, onOpen }) => (
+    <div className='mock-sessions'>
+        {sessions.length === 0 && (
+            <p className='mock-sessions__empty'>No practice yet. Start a mock interview to answer these questions out loud.</p>
+        )}
+        {sessions.map((s) => (
+            <button key={s._id} className='mock-sessions__item' onClick={() => onOpen(s._id)}>
+                <span>{formatDate(s.createdAt)}</span>
+                {s.status === 'completed'
+                    ? <span className={`sev sev--${s.overallScore >= 80 ? 'low' : s.overallScore >= 50 ? 'medium' : 'high'}`}>{s.overallScore}/100</span>
+                    : <span className='mock-sessions__status'>In progress · {s.currentIndex}/{s.questionCount}</span>}
+            </button>
+        ))}
+    </div>
+)
+
 const RoadMapDay = ({ day }) => (
     <div className='roadmap-day'>
         <div className='roadmap-day__rail'>
@@ -70,6 +89,10 @@ const Interview = () => {
     // the error is stored with the id it belongs to, so opening another report never shows a stale error
     const [failedLoad, setFailedLoad] = useState({ id: null, message: null })
     const loadError = failedLoad.id === interviewId ? failedLoad.message : null
+    const { reportSessions, startSession, loadSessionsForReport } = useMockInterview()
+    const mockSessions = reportSessions.reportId === interviewId ? reportSessions.sessions : []
+    const [startingMock, setStartingMock] = useState(false)
+    const [mockError, setMockError] = useState(null)
 
     useEffect(() => {
         if (!interviewId) return
@@ -77,6 +100,8 @@ const Interview = () => {
         getReportById(interviewId).then(({ error }) => {
             if (!cancelled && error) setFailedLoad({ id: interviewId, message: error })
         })
+        // the list is optional: if it fails, the report still shows without it
+        loadSessionsForReport(interviewId)
         return () => { cancelled = true }
     }, [interviewId])
 
@@ -89,6 +114,17 @@ const Interview = () => {
     }
 
     const onDownload = () => runPdf('download')
+
+    const openMock = (sessionId) => navigate(`/interview/${interviewId}/mock/${sessionId}`)
+
+    const onStartMock = async () => {
+        setMockError(null)
+        setStartingMock(true)
+        const { data, error } = await startSession(interviewId)
+        setStartingMock(false)
+        if (error) return setMockError(error)
+        openMock(data._id)
+    }
 
     const onRegenerate = () => {
         if (!window.confirm('Generate a new tailored resume? This replaces the one you downloaded before.')) return
@@ -168,7 +204,17 @@ const Interview = () => {
                             </button>
                         ))}
 
-                        <button onClick={onDownload} disabled={!!downloading} className='button primary-button interview-nav__download'>
+                        <button onClick={onStartMock} disabled={startingMock} className='button primary-button interview-nav__mock'>
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0" /><path d="M12 17v5" /></svg>
+                            {startingMock ? 'Starting…' : 'Start mock interview'}
+                        </button>
+                        {mockError && (
+                            <div className='notice notice--error' role='alert'>
+                                <span>{mockError}</span>
+                            </div>
+                        )}
+
+                        <button onClick={onDownload} disabled={!!downloading} className='button ghost-button interview-nav__download'>
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="M7 10l5 5 5-5" /><path d="M12 15V3" /></svg>
                             {downloading === 'download' ? 'Tailoring…' : 'Download tailored resume'}
                         </button>
@@ -212,6 +258,13 @@ const Interview = () => {
                                     <span key={i} className={`sev sev--${gap.severity}`}>{gap.skill}</span>
                                 ))}
                             </div>
+                        </div>
+
+                        <div className='sidebar-divider' />
+
+                        <div>
+                            <p className='eyebrow'>Mock interviews</p>
+                            <MockSessions sessions={mockSessions} onOpen={openMock} />
                         </div>
                     </aside>
                 </div>
