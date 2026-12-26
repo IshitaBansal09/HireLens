@@ -51,7 +51,8 @@ export const useInterview = () => {
         setLoading(true)
         try{
             const response = await getAllInterviewReports()
-            setReports(response.interviewReports)
+            // never store undefined: the home page reads reports.length
+            setReports(Array.isArray(response?.interviewReports) ? response.interviewReports : [])
             return response.interviewReports
         } catch (error) {
             console.log(error)

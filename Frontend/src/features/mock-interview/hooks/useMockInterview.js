@@ -45,7 +45,7 @@ export const useMockInterview = () => {
     const loadSessionsForReport = async (reportId) => {
         try {
             const { sessions } = await getMockInterviewsForReport(reportId)
-            setReportSessions({ reportId, sessions })
+            setReportSessions({ reportId, sessions: Array.isArray(sessions) ? sessions : [] })
             return { data: sessions }
         } catch (err) {
             return { error: messageOf(err, "Couldn't load your mock interviews."), status: err.response?.status }
