@@ -253,6 +253,29 @@
 }
 .skill-gaps__empty { color: var(--muted); font-size: 0.9rem; }
 
+/* ── Mock interview entry points ── */
+.interview-nav__mock { width: 100%; margin-top: 1rem; }
+.mock-sessions { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.8rem; }
+.mock-sessions__empty { color: var(--muted); font-size: 0.88rem; }
+.mock-sessions__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--canvas);
+  color: var(--ink-soft);
+  cursor: pointer;
+  &:hover { border-color: var(--teal); color: var(--ink); }
+}
+.mock-sessions__status { font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
+
 /* ── Responsive ── */
 @media (max-width: 960px) {
   .interview-layout { grid-template-columns: 1fr; }

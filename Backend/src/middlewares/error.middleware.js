@@ -19,6 +19,11 @@ function toClientError(err) {
     if (err.code === 11000) {
         return { status: 400, message: "An account with these details already exists." }
     }
+    // optimistic concurrency: the document changed since it was loaded (e.g. two answers
+    // submitted to the same mock interview at once)
+    if (err.name === "VersionError") {
+        return { status: 409, message: "This was changed by another request. Please reload and try again." }
+    }
     // malformed JSON in the request body
     if (err.type === "entity.parse.failed") {
         return { status: 400, message: "Invalid JSON in request body." }

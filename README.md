@@ -5,14 +5,19 @@ description and provides either a resume (PDF) or a short self-description; the 
 generates a personalized interview report — a resume/job match score, likely technical and
 behavioral questions (each with the interviewer's intention and a model answer), identified
 skill gaps, and a day-by-day preparation roadmap. It can also generate a tailored, ATS-friendly
-resume as a downloadable PDF for the given job description.
+resume as a downloadable PDF for the given job description. Candidates can then practice in an
+**AI mock interview**: they answer the report's questions by typing or speaking, and get scores,
+feedback and follow-up questions on each answer, plus a summary at the end.
+
+Design docs and the feature roadmap are in [`docs/`](docs/README.md).
 
 ## Repository layout
 
 ```
 HireLens/
 ├── Backend/     Node.js / Express REST API, MongoDB, Google Gemini integration
-└── Frontend/    React (Vite) single-page app
+├── Frontend/    React (Vite) single-page app
+└── docs/        Roadmap and per-feature implementation docs
 ```
 
 Each half has its own `package.json` and runs as an independent process; there is no shared
@@ -55,13 +60,28 @@ styling. State is organized per feature using React Context + a matching custom 
 - `GET /api/interview/resume/pdf/:interviewReportId` asks Gemini to produce a tailored resume
   as HTML, then renders it to a PDF with Puppeteer and streams it back as an attachment.
 
+### Mock interview
+- `POST /api/mock-interview/` starts a session from a report: 5 of its questions by default
+  (about 60% technical, 40% behavioral, shuffled).
+- `POST /api/mock-interview/:sessionId/answer` sends the answer to Gemini with a scoring rubric
+  (clarity, correctness, structure, each 1–10) and the report's model answer as the reference.
+  Gemini can ask one follow-up per question. The candidate's answer is fenced in tags so
+  instructions inside it are ignored.
+- The overall score is computed by the server from the turn scores, not chosen by the AI;
+  Gemini only writes the verdict, strengths and improvements.
+- Full design: [`docs/mock-interview/implementation.md`](docs/mock-interview/implementation.md).
+
 ### Frontend flow
 - `/login`, `/register` — auth forms.
 - `/` (protected) — `Home` page: paste a job description, upload a resume or type a
   self-description, and trigger report generation; also lists the user's past reports.
 - `/interview/:interviewId` (protected) — `Interview` page: tabs for technical questions,
   behavioral questions, and the preparation roadmap, plus a sidebar with match score and skill
-  gaps, and a button to download the tailored resume PDF.
+  gaps, a button to download the tailored resume PDF, a **Start mock interview** button and a
+  list of past mock interviews.
+- `/interview/:interviewId/mock/:sessionId` (protected) — `MockInterview` page: one question at
+  a time, typed or spoken answers (browser Web Speech API, where supported), feedback after
+  each answer, and a summary with the overall score and an answer-by-answer review.
 
 ## API summary
 
@@ -75,6 +95,11 @@ styling. State is organized per feature using React Context + a matching custom 
 | GET | `/api/interview/` | Private | List the user's interview reports |
 | GET | `/api/interview/report/:interviewId` | Private | Get one full interview report |
 | GET | `/api/interview/resume/pdf/:interviewReportId` | Private | Generate and download a tailored resume PDF |
+| POST | `/api/mock-interview/` | Private | Start a mock interview (`reportId`, optional `questionCount` 1–10) |
+| GET | `/api/mock-interview/report/:reportId` | Private | List mock interviews for a report |
+| GET | `/api/mock-interview/:sessionId` | Private | Get one mock interview |
+| POST | `/api/mock-interview/:sessionId/answer` | Private | Answer (`answer`, `turnIndex`) or skip (`skip: true`, `turnIndex`) the current question |
+| POST | `/api/mock-interview/:sessionId/finish` | Private | End the mock interview and get its summary |
 
 ## Getting started
 
@@ -118,12 +143,15 @@ npm run dev
 
 Vite serves the app on `http://localhost:5180` (fixed port, configured in `vite.config.js`).
 
-> **Note:** `Frontend/src/features/auth/services/auth.api.js` and
-> `Frontend/src/features/interview/services/interview.api.js` currently hardcode their Axios
-> `baseURL` to the deployed backend (`https://hirelens-6gdy.onrender.com`) rather than reading
-> an environment variable. To run the frontend against your local backend, point that
-> `baseURL` at `http://localhost:3000` (matching the `PORT` above) before starting `npm run dev`.
-> The backend's CORS config already allows `http://localhost:5173` and `http://localhost:5180`.
+The frontend reads the backend URL from `VITE_API_URL`. Create `Frontend/.env.local` with:
+
+```
+VITE_API_URL=http://localhost:3000
+```
+
+Use the port your backend runs on (`PORT` above). In production, set `VITE_API_URL` to the
+deployed backend's URL in the hosting provider's environment settings. The backend's CORS
+config already allows `http://localhost:5173` and `http://localhost:5180`.
 
 Other frontend scripts: `npm run build` (production build), `npm run lint` (ESLint),
 `npm run preview` (preview a production build).

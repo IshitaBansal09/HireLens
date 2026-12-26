@@ -2,7 +2,7 @@ import React from "react"
 
 // The match score as a camera aperture — HireLens bringing the candidate into focus.
 // The ring fills to the score; the iris blades sit behind the number.
-const ScoreDial = ({ score = 0, size = 168 }) => {
+const ScoreDial = ({ score = 0, size = 168, label = "% match" }) => {
   const safe = Math.max(0, Math.min(100, Math.round(score)))
   const tier = safe >= 80 ? "high" : safe >= 60 ? "mid" : "low"
   const stroke = 9
@@ -45,7 +45,7 @@ const ScoreDial = ({ score = 0, size = 168 }) => {
       </svg>
       <div className="dial__center">
         <span className="dial__num">{safe}</span>
-        <span className="dial__pct">% match</span>
+        <span className="dial__pct">{label}</span>
       </div>
     </div>
   )
