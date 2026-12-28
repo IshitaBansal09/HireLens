@@ -9,7 +9,21 @@ resume as a downloadable PDF for the given job description. Candidates can then 
 **AI mock interview**: they answer the report's questions by typing or speaking, and get scores,
 feedback and follow-up questions on each answer, plus a summary at the end.
 
-Design docs and the feature roadmap are in [`docs/`](docs/README.md).
+**Live app:** [hirelens-v2.vercel.app](https://hirelens-v2.vercel.app) · Design docs and the
+feature roadmap are in [`docs/`](docs/README.md).
+
+## Demo
+
+![HireLens demo: paste a job description, upload a resume, get the report, then practice in a mock interview](docs/assets/demo.gif)
+
+| New analysis | Interview report |
+|---|---|
+| ![Job description and resume upload](docs/assets/screenshot-new-analysis.png) | ![Report with match score, questions and skill gaps](docs/assets/screenshot-report.png) |
+| **Mock interview feedback** | **Mock interview summary** |
+| ![Scores, feedback and points to add for one answer](docs/assets/screenshot-mock-feedback.png) | ![Overall score, strengths and things to work on](docs/assets/screenshot-mock-summary.png) |
+
+The demo uses a made-up candidate. Want to try it yourself? Use
+[`docs/assets/sample-resume.pdf`](docs/assets/sample-resume.pdf) with any backend job description.
 
 ## Repository layout
 
@@ -17,7 +31,7 @@ Design docs and the feature roadmap are in [`docs/`](docs/README.md).
 HireLens/
 ├── Backend/     Node.js / Express REST API, MongoDB, Google Gemini integration
 ├── Frontend/    React (Vite) single-page app
-└── docs/        Roadmap and per-feature implementation docs
+└── docs/        Roadmap, per-feature implementation docs, demo GIF, screenshots and a sample resume
 ```
 
 Each half has its own `package.json` and runs as an independent process; there is no shared
@@ -71,6 +85,19 @@ styling. State is organized per feature using React Context + a matching custom 
   Gemini only writes the verdict, strengths and improvements.
 - Full design: [`docs/mock-interview/implementation.md`](docs/mock-interview/implementation.md).
 
+### Free-tier cold starts
+The backend runs on Render's free tier, which sleeps after about 15 minutes without traffic.
+The first request after that can take up to a minute while the server starts.
+- The frontend pings `GET /api/health` as soon as it loads (`Frontend/src/shared/apiClient.js`),
+  so the server starts waking while the user is still on the login page.
+- All API calls go through one shared Axios client that tracks requests
+  (`Frontend/src/shared/serverStatus.js`). If a request has been waiting more than 4 seconds and
+  the server hasn't answered anything in the last 14 minutes, a "Waking up the server…" notice
+  appears at the bottom of the page and disappears as soon as the server answers. Once the
+  server is known to be awake, slow AI requests (report generation takes about 30 seconds)
+  don't trigger the notice.
+- On a paid Render plan the server doesn't sleep, and the notice never appears.
+
 ### Frontend flow
 - `/login`, `/register` — auth forms.
 - `/` (protected) — `Home` page: paste a job description, upload a resume or type a
@@ -87,6 +114,7 @@ styling. State is organized per feature using React Context + a matching custom 
 
 | Method | Route | Auth | Description |
 |---|---|---|---|
+| GET | `/api/health` | Public | Returns `{ "status": "ok" }`; used to wake the server and as a health check |
 | POST | `/api/auth/register` | Public | Create a user (username, email, password) |
 | POST | `/api/auth/login` | Public | Log in with email + password |
 | GET | `/api/auth/logout` | Public | Clear session cookie, blacklist the token |
@@ -131,7 +159,7 @@ npm start
 ```
 
 This starts the Express server (via `nodemon`) on `PORT` (default `3000`), connects to
-MongoDB, and logs via Pino.
+MongoDB, and logs via Pino. On Render, set the service's health check path to `/api/health`.
 
 ### Frontend
 

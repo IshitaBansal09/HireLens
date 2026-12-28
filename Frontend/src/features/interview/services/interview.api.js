@@ -1,10 +1,4 @@
-import axios from 'axios';
-import { API_BASE_URL } from "../../../shared/apiBaseUrl.js"
-
-const api = axios.create({
-    baseURL : API_BASE_URL,
-    withCredentials: true,
-})
+import { api } from "../../../shared/apiClient.js"
 
 
 

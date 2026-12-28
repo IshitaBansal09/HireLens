@@ -17,6 +17,12 @@ app.use(cors({
     credentials: true
 }))
 
+// cheap "are you up?" route: the frontend pings it on load to wake the free-tier server
+// early, and it can be used as Render's health check path
+app.get("/api/health", (req, res) => {
+    res.status(200).json({ status: "ok" })
+})
+
 // require all the routes here
 const authRouter = require("./routes/auth.routes")
 const interviewRouter = require("./routes/interview.routes")

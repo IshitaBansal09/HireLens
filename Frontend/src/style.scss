@@ -281,3 +281,34 @@ a:hover { text-decoration: underline; }
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ── "Waking up the server" notice (shared/ServerWakeNotice.jsx) ── */
+.wake-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: min(460px, calc(100% - 2rem));
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+  padding: 0.9rem 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-lg);
+  animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.wake-notice__spinner {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border: 2px solid var(--teal-tint);
+  border-top-color: var(--teal);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+.wake-notice__title { font-family: var(--font-display); font-weight: 600; color: var(--ink); }
+.wake-notice__text { font-size: 0.86rem; color: var(--muted); line-height: 1.5; margin-top: 0.15rem; }
